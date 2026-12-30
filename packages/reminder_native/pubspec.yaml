@@ -1,0 +1,18 @@
+name: reminder_native
+description: 原生 AlarmManager 提醒调度、快照持久化与权限入口插件。
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: '>=3.1.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.moyrn.reminder_native
+        pluginClass: ReminderNativePlugin

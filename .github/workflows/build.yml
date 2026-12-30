@@ -1,0 +1,72 @@
+name: Build Release APK
+
+'on':
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # 仅在推送 v* 标签创建 GitHub Release 上传附件时需要
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 安装 Flutter（与本地一致固定版本）
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+          cache: true
+
+      - name: 配置 Android SDK 许可与依赖组件
+        run: bash tool/ci/setup_android_sdk.sh
+
+      - name: 准备正式签名（无 Secrets 时自动回退 debug 签名）
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'reminder-release' }}
+        run: bash tool/ci/setup_signing.sh
+
+      - name: 静态分析
+        run: make analyze
+
+      - name: 单元与 Widget 测试
+        run: make test
+
+      - name: 通过 Makefile 构建 release APK
+        run: make build
+
+      - name: 记录产物校验信息
+        run: bash tool/ci/write_apk_summary.sh dist/reminder-v*.apk
+
+      - name: 上传 APK 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-apk
+          path: dist/reminder-v*.apk
+          if-no-files-found: error
+
+      - name: 打 v* 标签时发布到 GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/reminder-v*.apk
+          fail_on_unmatched_files: true
