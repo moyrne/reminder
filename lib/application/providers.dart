@@ -96,8 +96,3 @@ final notificationPermissionProvider = FutureProvider<bool>(
 final exactAlarmPermissionProvider = FutureProvider<bool>(
   (ref) => ref.watch(reminderSchedulerProvider).canScheduleExactAlarms(),
 );
-
-final batteryOptimizationIgnoredProvider = FutureProvider<bool>(
-  (ref) =>
-      ref.watch(reminderSchedulerProvider).isIgnoringBatteryOptimizations(),
-);

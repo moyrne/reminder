@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// 读取本地提醒诊断日志与原生快照状态（纯本机读取，不涉及任何网络或敏感权限）。
+/// 读取本地诊断日志与原生快照状态（纯本机读取，不涉及任何网络或敏感权限）。
 class DiagnosticLogService {
   DiagnosticLogService({MethodChannel? channel})
     : _channel =

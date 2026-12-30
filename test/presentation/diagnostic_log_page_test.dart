@@ -74,7 +74,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('提醒诊断日志'), findsWidgets);
+    expect(find.text('诊断日志'), findsWidgets);
     expect(find.textContaining('正常闹钟接收器已执行'), findsOneWidget);
     expect(find.textContaining('排入精确闹钟'), findsOneWidget);
     expect(find.textContaining('id=3「测试提醒」'), findsOneWidget);

@@ -35,7 +35,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     if (!mounted) return;
     ref.invalidate(notificationPermissionProvider);
     ref.invalidate(exactAlarmPermissionProvider);
-    ref.invalidate(batteryOptimizationIgnoredProvider);
   }
 
   Future<void> _enableNotifications() async {
@@ -85,10 +84,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         content: const SingleChildScrollView(
           child: Text(
             '部分国产系统会限制后台提醒，建议在系统设置中为本应用开启“自启动”，并将省电策略设为“无限制”。\n\n'
-            '• 小米 / 红米：设置 → 应用设置 → 应用管理 → 提醒 → 自启动；省电策略选择“无限制”。\n'
-            '• 华为 / 荣耀：设置 → 应用和服务 → 应用启动管理 → 提醒 → 关闭自动管理并允许自启动、后台活动。\n'
-            '• OPPO / 一加 / realme：设置 → 应用 → 应用管理 → 提醒 → 自启动；电池使用中允许后台运行。\n'
-            '• vivo / iQOO：设置 → 应用与权限 → 权限管理 → 自启动 → 允许提醒。\n\n'
+            '• 自启动：在系统设置的应用管理中找到本应用开启，或前往系统自带的手机管家 / 安全中心的自启动管理开启。\n'
+            '• 省电策略：在应用详情的电池 / 省电设置中，选择“无限制”或允许后台运行。\n\n'
             '注意：从最近任务卡片滑掉应用不等于“强行停止”；若用户在系统设置中点击“强行停止”，Android 会暂停本应用的闹钟，直到下次手动打开应用。',
           ),
         ),
@@ -170,8 +167,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
         ref.watch(notificationPermissionProvider).asData?.value ?? true;
     final exactAllowed =
         ref.watch(exactAlarmPermissionProvider).asData?.value ?? true;
-    final batteryIgnored =
-        ref.watch(batteryOptimizationIgnoredProvider).asData?.value ?? false;
 
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
@@ -231,7 +226,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                   key: const Key('battery_optimization_tile'),
                   leading: const Icon(Icons.battery_saver_outlined),
                   title: const Text('电池优化'),
-                  subtitle: Text(batteryIgnored ? '已加入省电白名单' : '未加入省电白名单'),
                   trailing: Wrap(
                     spacing: 0,
                     children: <Widget>[
@@ -297,7 +291,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
                 ListTile(
                   leading: const Icon(Icons.phone_android_outlined),
                   title: const Text('厂商自启动说明'),
-                  subtitle: const Text('小米、华为、OPPO、vivo 等机型后台设置指引'),
+                  subtitle: const Text('部分机型后台设置指引'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => unawaited(_showVendorGuide()),
                 ),
@@ -343,7 +337,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             child: ListTile(
               key: const Key('open_diagnostic_log_button'),
               leading: const Icon(Icons.bug_report_outlined),
-              title: const Text('提醒诊断日志'),
+              title: const Text('诊断日志'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.of(context).push<void>(
                 MaterialPageRoute<void>(

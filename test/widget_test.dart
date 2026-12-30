@@ -207,7 +207,7 @@ void main() {
     await cleanUp(tester);
   });
 
-  testWidgets('设置页展示权限状态、开关持久化并可进入提醒诊断日志', (tester) async {
+  testWidgets('设置页展示权限状态、开关持久化并可进入诊断日志', (tester) async {
     const diagnosticChannel = MethodChannel(
       'com.moyrn.reminder/native_scheduler',
     );

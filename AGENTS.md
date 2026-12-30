@@ -77,13 +77,12 @@
 | 场景 | ❌ 避免 | ✅ 推荐 |
 |---|---|---|
 | 准时开关未授权权限 | 精确闹钟权限未授权：当前自动降级为非精确调度，可能延迟 | 未授权，提醒可能延迟 |
-| 电池优化副标题 | 原生白名单未包含（澎湃 OS 上仅供参考…） | 未加入省电白名单 |
 | 周期日期说明 | 周期起始日期与提醒时间（起始日期作为周期锚点，未来实际提醒以下方预览为准） | 周期起始日期与提醒时间 |
 | 首页权限横幅 | 未授权精确闹钟，提醒将使用非精确调度，可能有所延迟。 | 未开启准时提醒权限，提醒可能延迟。 |
 | 卡片错误红字 | 系统闹钟注册失败，请点击重试 | 提醒开启失败 |
 
 - 详情页结构：右上角 `⋮` 溢出菜单（`detail_more_button`）内含 `编辑`（`detail_edit_button`）、`停用`/`启用`（`detail_toggle_enabled_button`）、`删除`（`detail_delete_button`）；底部 `Scaffold.bottomNavigationBar` 固定单个全宽 `完成`/`取消完成` 按钮（`detail_complete_button`）。
-- 设置页结构：「提醒可靠性检查」卡与设置页 `10 秒测试提醒` 按钮已移除；诊断日志唯一入口为单个 `ListTile`（Key `open_diagnostic_log_button`，标题 `提醒诊断日志`），点击跳转 `DiagnosticLogPage`。
+- 设置页结构：「提醒可靠性检查」卡与设置页 `10 秒测试提醒` 按钮已移除；诊断日志唯一入口为单个 `ListTile`（Key `open_diagnostic_log_button`，标题 `诊断日志`），点击跳转 `DiagnosticLogPage`。电池优化入口不展示白名单状态副标题。
 - 重命名或移动带 Key 的控件前，先全局搜索该 Key 在 `test/` 与 `tool/` 中的引用；菜单项收起时不在组件树中，测试需先打开菜单再点击，并注意 SnackBar 遮挡点击。
 - 修改任何用户可见文案后，必须按第 6 节全局搜索旧字符串（覆盖 `test/` 断言与 `tool/verify_release_ui.py` 的 `tap_target` / `wait_text` / `full_banner` / `print`），同步所有硬编码匹配点。
 

@@ -7,7 +7,7 @@ import 'package:reminder/application/providers.dart';
 import 'package:reminder/platform/diagnostic_log.dart';
 import 'package:reminder/presentation/formatters.dart';
 
-/// 提醒诊断日志页：查看/复制原生排入闹钟、系统投递与快照状态的时间线。
+/// 诊断日志页：查看/复制原生排入闹钟、系统投递与快照状态的时间线。
 class DiagnosticLogPage extends ConsumerStatefulWidget {
   const DiagnosticLogPage({super.key});
 
@@ -149,7 +149,7 @@ class _DiagnosticLogPageState extends ConsumerState<DiagnosticLogPage> {
     final snaps = (_state['snapshots'] as List?) ?? const [];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('提醒诊断日志')),
+      appBar: AppBar(title: const Text('诊断日志')),
       body: Column(
         children: <Widget>[
           Expanded(
