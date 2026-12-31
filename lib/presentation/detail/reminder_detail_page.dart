@@ -203,8 +203,12 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
           return StreamBuilder<List<CompletionRecord>>(
             stream: _completionsStream,
             builder: (context, completionSnapshot) {
+              final records = completionSnapshot.data;
+              if (records == null && !completionSnapshot.hasError) {
+                return const SizedBox.shrink();
+              }
               final completedDates = <String>{
-                for (final c in completionSnapshot.data ?? const [])
+                for (final c in records ?? const <CompletionRecord>[])
                   c.localDate,
               };
               final cycle = computeCycleState(
@@ -253,9 +257,13 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
           return StreamBuilder<List<CompletionRecord>>(
             stream: _completionsStream,
             builder: (context, completionSnapshot) {
-              final records = completionSnapshot.data ?? const [];
+              final records = completionSnapshot.data;
+              if (records == null && !completionSnapshot.hasError) {
+                return const Center(child: CircularProgressIndicator());
+              }
               final completedDates = <String>{
-                for (final c in records) c.localDate,
+                for (final c in records ?? const <CompletionRecord>[])
+                  c.localDate,
               };
               final nowUtc = DateTime.now().toUtc();
               final cycle = computeCycleState(
