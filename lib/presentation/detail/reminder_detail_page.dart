@@ -13,9 +13,16 @@ import 'package:timezone/timezone.dart' as tz;
 
 /// 提醒详情页：从通知点击或首页条目点击进入；修改提醒点击右上角菜单中的「编辑」。
 class ReminderDetailPage extends ConsumerStatefulWidget {
-  const ReminderDetailPage({super.key, required this.reminderId});
+  const ReminderDetailPage({
+    super.key,
+    required this.reminderId,
+    required this.initialReminder,
+    required this.initialCompletions,
+  });
 
   final int reminderId;
+  final Reminder? initialReminder;
+  final List<CompletionRecord> initialCompletions;
 
   @override
   ConsumerState<ReminderDetailPage> createState() => _ReminderDetailPageState();
@@ -153,6 +160,7 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
         actions: <Widget>[
           StreamBuilder<Reminder?>(
             stream: _reminderStream,
+            initialData: widget.initialReminder,
             builder: (context, snapshot) {
               final reminder = snapshot.data;
               if (reminder == null) return const SizedBox.shrink();
@@ -197,18 +205,17 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
       ),
       bottomNavigationBar: StreamBuilder<Reminder?>(
         stream: _reminderStream,
+        initialData: widget.initialReminder,
         builder: (context, reminderSnapshot) {
           final reminder = reminderSnapshot.data;
           if (reminder == null) return const SizedBox.shrink();
           return StreamBuilder<List<CompletionRecord>>(
             stream: _completionsStream,
+            initialData: widget.initialCompletions,
             builder: (context, completionSnapshot) {
-              final records = completionSnapshot.data;
-              if (records == null && !completionSnapshot.hasError) {
-                return const SizedBox.shrink();
-              }
               final completedDates = <String>{
-                for (final c in records ?? const <CompletionRecord>[])
+                for (final c
+                    in completionSnapshot.data ?? widget.initialCompletions)
                   c.localDate,
               };
               final cycle = computeCycleState(
@@ -225,11 +232,8 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
       ),
       body: StreamBuilder<Reminder?>(
         stream: _reminderStream,
+        initialData: widget.initialReminder,
         builder: (context, snapshot) {
-          if (!snapshot.hasData &&
-              snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
           final reminder = snapshot.data;
           if (reminder == null) {
             return Center(
@@ -256,13 +260,11 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
 
           return StreamBuilder<List<CompletionRecord>>(
             stream: _completionsStream,
+            initialData: widget.initialCompletions,
             builder: (context, completionSnapshot) {
-              final records = completionSnapshot.data;
-              if (records == null && !completionSnapshot.hasError) {
-                return const Center(child: CircularProgressIndicator());
-              }
               final completedDates = <String>{
-                for (final c in records ?? const <CompletionRecord>[])
+                for (final c
+                    in completionSnapshot.data ?? widget.initialCompletions)
                   c.localDate,
               };
               final nowUtc = DateTime.now().toUtc();

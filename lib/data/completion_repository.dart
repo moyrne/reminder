@@ -76,6 +76,19 @@ class CompletionRepository {
         .map((rows) => rows.map(_rowToDomain).toList(growable: false));
   }
 
+  Future<List<CompletionRecord>> getCompletionsForReminder(
+    int reminderId,
+  ) async {
+    final rows =
+        await (_db.select(_db.completionRecords)
+              ..where((t) => t.reminderId.equals(reminderId))
+              ..orderBy(<OrderingTerm Function(CompletionRecords)>[
+                (t) => OrderingTerm.desc(t.completedAtUtc),
+              ]))
+            .get();
+    return rows.map(_rowToDomain).toList(growable: false);
+  }
+
   Future<Set<String>> getCompletionDatesForReminder(int reminderId) async {
     final rows = await (_db.select(
       _db.completionRecords,

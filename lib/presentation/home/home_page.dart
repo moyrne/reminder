@@ -134,9 +134,22 @@ class _HomePageState extends ConsumerState<HomePage>
   }
 
   Future<void> _openDetail({required int reminderId}) async {
+    final reminderFuture = ref
+        .read(reminderRepositoryProvider)
+        .getById(reminderId);
+    final completionsFuture = ref
+        .read(completionRepositoryProvider)
+        .getCompletionsForReminder(reminderId);
+    final reminder = await reminderFuture;
+    final completions = await completionsFuture;
+    if (!mounted) return;
     await Navigator.of(context, rootNavigator: true).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => ReminderDetailPage(reminderId: reminderId),
+        builder: (_) => ReminderDetailPage(
+          reminderId: reminderId,
+          initialReminder: reminder,
+          initialCompletions: completions,
+        ),
       ),
     );
     if (mounted) _refreshStatuses();

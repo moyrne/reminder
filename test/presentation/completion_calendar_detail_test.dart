@@ -13,7 +13,6 @@ import 'package:reminder/domain/completion_record.dart';
 import 'package:reminder/domain/recurrence_calculator.dart';
 import 'package:reminder/domain/recurrence_rule.dart';
 import 'package:reminder/domain/reminder.dart';
-import 'package:reminder/presentation/detail/reminder_detail_page.dart';
 import 'package:reminder/presentation/settings/settings_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -411,7 +410,7 @@ void main() {
     await cleanUp(tester);
   });
 
-  testWidgets('详情页完成记录首帧未返回前不显示猜测状态，到齐后直接显示已完成', (tester) async {
+  testWidgets('通知进入详情使用预取数据渲染首帧，完成流晚到也不转圈', (tester) async {
     final nowUtc = DateTime.now().toUtc();
     final nowWall = asWallDate(nowUtc);
     var startWall = wallDateTime(nowWall.year, nowWall.month, nowWall.day, 4);
@@ -437,6 +436,7 @@ void main() {
       localDate: formatLocalDateKey(startWall),
       completedAtUtc: nowUtc,
     );
+    scheduler.launchReminderId = id;
 
     await tester.pumpWidget(
       ProviderScope(
@@ -450,32 +450,38 @@ void main() {
             _DelayedCompletionRepository(db, const Duration(milliseconds: 500)),
           ),
         ],
-        child: MaterialApp(home: ReminderDetailPage(reminderId: id)),
+        child: const ReminderApp(),
       ),
     );
 
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byKey(const Key('detail_completion_chip')), findsNothing);
-      expect(find.byKey(const Key('detail_complete_button')), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsWidgets);
+    for (var i = 0; i < 20 && find.text('提醒详情').evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(find.text('提醒详情'), findsOneWidget);
+
+    void expectCompletedDetail() {
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('detail_completion_chip')),
+          matching: find.text('已完成'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('取消完成'), findsOneWidget);
       expect(find.text('已提醒'), findsNothing);
       expect(find.text('未完成'), findsNothing);
-      expect(find.text('完成'), findsNothing);
+    }
+
+    expectCompletedDetail();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expectCompletedDetail();
     }
 
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('detail_completion_chip')),
-        matching: find.text('已完成'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('取消完成'), findsOneWidget);
-    expect(find.text('已提醒'), findsNothing);
-    expect(find.text('未完成'), findsNothing);
+    expectCompletedDetail();
 
     await cleanUp(tester);
   });
