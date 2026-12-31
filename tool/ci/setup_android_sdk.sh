@@ -20,7 +20,10 @@ if [ ! -x "$SDKMGR" ]; then
 fi
 
 yes | "$SDKMGR" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+# cmake;3.22.1 对应 AGP 默认版本，提前安装可避免 Gradle 构建中途自动下载；
+# ndk;28.2.13676358 对应 Flutter 默认 NDK 版本（已安装的组件会被 sdkmanager 自动跳过）。
 "$SDKMGR" --sdk_root="$ANDROID_HOME" \
   "platforms;android-35" \
   "platforms;android-36" \
+  "cmake;3.22.1" \
   "ndk;28.2.13676358"
