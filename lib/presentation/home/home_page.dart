@@ -393,11 +393,15 @@ class _HomePageState extends ConsumerState<HomePage>
                       (completedDatesByReminder[c.reminderId] ??= <String>{})
                           .add(c.localDate);
                     }
+                    final refreshMinutes = ref
+                        .watch(settingsControllerProvider)
+                        .refreshMinutes;
                     final sortedItems = sortCycleItems(
                       items,
                       completedDatesByReminder,
                       nowUtc: DateTime.now().toUtc(),
                       location: location,
+                      refreshMinutes: refreshMinutes,
                     );
                     final completedVisibleCount = sortedItems
                         .where((i) => i.cycle.isChecked)
@@ -552,35 +556,36 @@ class _ReminderTile extends StatelessWidget {
     final timeText = formatCycleTime(cycle.scheduledUtc, location);
     final nextTimeText = formatCycleTime(cycle.nextNotifyUtc, location);
     final String timeLine;
-    final String? statusLabel;
     final String? nextLine;
     switch (cycle.status) {
       case CycleStatus.firedUnconfirmed:
-        statusLabel = '已提醒 · 待确认';
         timeLine = '$timeText · ${reminder.rule.describe()}';
         nextLine = cycle.nextNotifyUtc != null ? '下次通知：$nextTimeText' : null;
       case CycleStatus.upcoming:
-        statusLabel = null;
         timeLine = '$timeText · ${reminder.rule.describe()}';
         nextLine = null;
       case CycleStatus.skippedUpcoming:
-        statusLabel = '已跳过本次通知';
-        timeLine = '原定 $timeText · ${reminder.rule.describe()}';
+        timeLine = '$timeText · ${reminder.rule.describe()}';
         nextLine = cycle.nextNotifyUtc != null
             ? '下次通知：$nextTimeText'
             : '后续不再提醒';
       case CycleStatus.completed:
-        statusLabel = '已完成';
         timeLine = '$timeText · ${reminder.rule.describe()}';
         nextLine = cycle.nextNotifyUtc != null ? '下次通知：$nextTimeText' : null;
       case CycleStatus.disabled:
-        statusLabel = null;
         timeLine = '已停用 · ${reminder.rule.describe()}';
         nextLine = null;
     }
 
-    return Card(
+    final isReminded = cycle.status == CycleStatus.firedUnconfirmed;
+    final card = Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      shape: isReminded
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: scheme.primary, width: 1.5),
+            )
+          : null,
       child: ListTile(
         onTap: onTap,
         contentPadding: const EdgeInsets.fromLTRB(6, 10, 12, 10),
@@ -605,18 +610,6 @@ class _ReminderTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              if (statusLabel != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 2),
-                  child: Text(
-                    statusLabel,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
               Text(timeLine),
               if (nextLine != null)
                 Padding(
@@ -673,6 +666,39 @@ class _ReminderTile extends StatelessWidget {
                   ),
           ],
         ),
+      ),
+    );
+    return Padding(
+      padding: EdgeInsets.only(top: isReminded ? 10 : 0),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          card,
+          if (isReminded)
+            Positioned(
+              left: 38,
+              top: -5,
+              child: Container(
+                key: Key('reminded_badge_${reminder.id}'),
+                height: 21,
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                decoration: BoxDecoration(
+                  color: scheme.primary,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '已提醒',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1,
+                    color: scheme.onPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

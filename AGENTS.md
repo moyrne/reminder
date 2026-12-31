@@ -22,7 +22,17 @@
 - 设备端验收（默认 `DEVICE=emulator-5554`）：`make verify-release-ui`、`make verify-emulator`、`make test-integration`
 - **CI**：GitHub Actions 工作流在 `.github/workflows/build.yml`（固定 Flutter `3.50.4`、JDK 21），通过 `make analyze`、`make test`、`make build` 执行，保持与本地 Makefile 行为一致，不要在 CI 里另写一套绕过 Makefile 的 Gradle/Flutter 命令；CI 的 shell 辅助逻辑封装在 `tool/ci/*.sh`，不要把大段脚本直接内联回 YAML。
 - **本机环境配置**：`Makefile` 不改写 `HOME`；`FLUTTER_ROOT`、`ANDROID_HOME`、`JAVA_HOME`、`PUB_CACHE` 或可选 `FLUTTER_STORAGE_BASE_URL` 通过环境变量传入，或写在已被 `.gitignore` 忽略的 `Makefile.local` 中。不要把 `/home/<用户名>`、`/Users/<用户名>` 或本机 SDK/pub 缓存绝对路径写进任何跟踪文件、测试、注释或脚本回退分支。
-- **跟踪的 `Makefile` 不写死沙箱绕行路径**：`/tmp` 下的独立缓存/SDK 绕行目录若只服务于本地受限沙箱，不得写回跟踪的 `Makefile` 或强制改写 `HOME`（否则 GitHub Actions 会因路径不存在而构建失败）。本机沙箱需要写 `~/.gradle`、`~/.android` 等标准目录时，应在 DSH 的 `sandbox-policy` `additionalWritableRoots`（绝对路径，且会话处于 `workspace-write` 模式）中放行。
+- **临时文件与缓存目录红线（覆盖所有工具调用，不只限 `Makefile`）**：
+  - 任何文件写入——包括 `bash` 工具直接执行的命令、临时备份/基线导出、`mktemp`、测试日志、截图、模拟器运行参数——临时产物与缓存一律放在项目根目录的 `.build/` 下，**严禁写入 `/tmp`、`/var/tmp` 或 `mktemp` 默认目录**，即使是一次性、沙箱绕行或用完即删的目录也不允许。
+  - 不要依赖 `Makefile.local` 传递临时目录变量：`make` 之外的 `bash` 命令不会自动继承 `Makefile` 的 `TMPDIR`。所有涉及写临时文件的 `bash` 命令必须在开头显式执行：
+    `mkdir -p "$PWD/.build/tmp" && export TMPDIR="$PWD/.build/tmp" TMP="$TMPDIR" TEMP="$TMPDIR"`
+  - 调用 `mktemp` 必须显式指定目录或模板（如 `mktemp -d "$TMPDIR/backup.XXXXXX"`）；调用模拟器等非 `Makefile` 程序时，`ANDROID_TMP` 等工具专用临时变量也必须指向 `.build/tmp` 下的子目录。禁止从旧进程目录或历史日志中捡 `/tmp/...` 路径复用。
+  - 本机沙箱若需要写 `~/.gradle`、`~/.android` 等标准目录，应在 DSH 的 `sandbox-policy` `additionalWritableRoots`（绝对路径，且会话处于 `workspace-write` 模式）中放行；跟踪的 `Makefile` 和仓库脚本中仍不得写死任何本机绝对路径或 `/tmp` 绕行路径，也不得改写 `HOME`。
+
+  | 场景 | ❌ 禁止 | ✅ 正确 |
+  |---|---|---|
+  | 临时备份 / 对比基线 | `mktemp -d`、`git archive ... \| tar -x -C /tmp/xxx` | 先 `export TMPDIR="$PWD/.build/tmp"`，再 `mktemp -d "$TMPDIR/backup.XXXXXX"` |
+  | 启动测试模拟器临时目录 | `ANDROID_TMP=/tmp/android-xxx` | `ANDROID_TMP="$PWD/.build/tmp/android-tmp"` |
 - **版本号只能人为变更**：`pubspec.yaml` 的 `version`（含 versionCode）只能由用户人工修改。Agent 编译、打 APK、安装与模拟器验收一律使用仓库当前版本，不得自行递增、临时改写或在打包命令/脚本中注入新版本号。
 - **每次改动必须到模拟器实测，且使用有头模拟器**：任何代码、UI 文案或行为改动后，除 `make format`、`make analyze`、`make test` 外，还必须通过 Makefile 编译 APK 并安装到模拟器实际运行核验（如 `make verify-release-ui`，或安装后打开改动页面操作确认）。模拟器必须以**有头模式**运行（窗口在图形会话中可见，启动参数禁止加 `-no-window` 等无头开关），以便直接观察与截图确认界面渲染、横幅和系统弹窗；不得只用宿主机单元/Widget 测试代替模拟器实测。执行 `pm clear` 前仍须确认目标为测试模拟器。
 
@@ -41,7 +51,7 @@
 
 ### 当前周期实例与勾选（当前实现，修改前务必对齐）
 - **当前实例计算** `computeCycleState`（`lib/domain/cycle_state.dart`）：
-  - 窗口边界取相邻两个网格触发 UTC 时刻的**中点**（向下取整毫秒）。当前实例窗口只由当前时间和固定网格决定，**与完成记录无关**——因此点击勾选或取消只改变完成状态，绝不会把当前实例换成下一次任务。
+  - 按全局刷新时刻 `refreshMinutes`（默认 04:00，`AppSettings.refreshMinutes` 存于 SharedPreferences `settings_refresh_minutes`，设置页「刷新时间」`refresh_time_tile` 可改）划分刷新窗口：当前实例取当前窗口起点（最近一个已到达的本地刷新时刻）之后含起点的第一个网格触发点；窗口起点后无网格触发点时回退到最近一个已过去的触发点。当前实例窗口只由当前时间和刷新设置决定，**与完成记录无关**——因此点击勾选或取消只改变完成状态，绝不会把当前实例换成下一次任务。
   - 窗口内推进前，若当前实例时间已过触发时刻且未勾，状态为 `firedUnconfirmed`（已提醒未确认）；未触发未勾为 `upcoming`；已勾且未触发为 `skippedUpcoming`、已勾且已过触发时刻为 `completed`；停用非完成项为 `disabled`。
 - **勾选与通知规则** `ReminderService.setCurrentCycleCompleted`：
   - 未开始实例勾选：写完成记录并触发排程重算，由于排程只生成晚于 `now` 且未被排除的未来候选，本次通知被自然取消；下一次取固定网格上的下一未跳过实例。
@@ -51,7 +61,7 @@
 - **排程排除集合 `excludedLocalDates`**：参数与 SharedPreferences 镜像字段名仍为 `excludedLocalDates`（兼容签名未改），但实际传入的是该提醒**已完成实例的原定日期中 `localDate >= todayKey` 的子集**；`computeSchedulePlan` 只用它们过滤未来候选，过去日期不影响排程。
 - **启用状态与停用分离**：勾选完成（包括一次性提醒）不把 `enabled` 改成 `false`；一次性无剩余排程时写空触发队列给原生保留快照与 `enabled`。只有用户手动停用、删除或规则自然无排程清理路径才走原有停用/取消通知逻辑。
 - **首页排序**：首页用 `sortCycleItems` 而不是 `ReminderRepository._mapAndSort` 的结果顺序，四组依次为：已提醒未确认（按实例原定时刻升序）→ 未开始（按 `nextNotifyUtc` 升序）→ 当前实例已完成/已跳过（按实例原定时刻升序）→ 停用。
-- **文案约定**：周期状态与按钮文案使用具体日期时间，不使用「今天 / 明天」指代周期（日历页「今天 / 回到今天」翻月导航除外）；详情页主按钮是动作语义 `完成` / `取消完成`，当前状态由上方 Chip 展示。其余界面文案风格遵循第 5 节「用户可见文案风格」约定。
+- **文案约定**：周期状态与按钮文案使用具体日期时间，不使用「今天 / 明天」指代周期（日历页「今天 / 回到今天」翻月导航除外）；首页完成态仅以勾选框与标题置灰表达，不显示「已完成 / 未完成 / 已跳过 / 待确认」等状态文字（副标题也不加「原定」前缀）；仅对已提醒未确认（`firedUnconfirmed`）项给整张卡片加主题色 `1.5` 描边，并在卡片左上顶边框线上骑线放置实心 `已提醒` 小胶囊（Key `reminded_badge_<id>`，不进标题行）；详情页顶部用单个状态 Chip（Key `detail_completion_chip`）按已勾 / 已提醒未确认 / 其余未勾分别展示 `已完成` / `已提醒` / `未完成`（后两者中的 `已提醒` 与 `已完成` 同用主题色浅底高亮），与底部 `完成` / `取消完成` 动作按钮配合，不再另设 `本次状态` 信息行或其他细分状态标签。其余界面文案风格遵循第 5 节「用户可见文案风格」约定。
 
 ## 4. 原生与数据库边界（改动不可越界）
 
@@ -97,3 +107,4 @@
    - 改布局/按钮文案时搜按钮文字与所有 `Key(...)`，同时检查 `tool/verify_release_ui.py` 的 `tap_target`/`wait_text` 与 **`print` 日志文案**；
    - 改表结构时核对 README/AGENTS 中的 `schemaVersion` 描述，不再靠记忆写死测试用例总数。
 4. 最小改动：不顺手重构无关代码、不改无关注释格式、不删除既有死代码（除非由本次改动直接造成未使用）。`android/key.properties` 与密钥库文件不得提交、打印或改动。
+5. **临时目录自检**：确认本次操作未在 `/tmp`、`/var/tmp` 留下任何新建文件或目录（若有必须立即清理），所有临时产物均落在 `.build/` 下，且未把 `.build/` 本机路径写回跟踪文件。

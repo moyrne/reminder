@@ -51,6 +51,9 @@ class SettingsController extends Notifier<AppSettings> {
   Future<void> markNotificationPromptShown() =>
       _update(state.copyWith(notificationPromptShown: true), reschedule: false);
 
+  Future<void> setRefreshMinutes(int value) =>
+      _update(state.copyWith(refreshMinutes: value), reschedule: false);
+
   Future<void> _update(AppSettings next, {required bool reschedule}) async {
     state = next;
     final prefs = ref.read(sharedPreferencesProvider);

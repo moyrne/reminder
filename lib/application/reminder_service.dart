@@ -204,6 +204,7 @@ class ReminderService {
           nowUtc,
           location,
           completedDates,
+          refreshMinutes: settingsProvider().refreshMinutes,
         );
         final dateKey = cycle.instanceDateKey;
         final scheduledUtc = cycle.scheduledUtc;
@@ -711,6 +712,7 @@ class ReminderService {
         nowUtc,
         location,
         completedDates,
+        refreshMinutes: settingsProvider().refreshMinutes,
       );
       if (cycle.status == CycleStatus.completed ||
           cycle.status == CycleStatus.skippedUpcoming) {

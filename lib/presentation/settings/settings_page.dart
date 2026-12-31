@@ -76,6 +76,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
     }
   }
 
+  Future<void> _pickRefreshTime() async {
+    final current = ref.read(settingsControllerProvider).refreshMinutes;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: current ~/ 60, minute: current % 60),
+    );
+    if (picked == null || !mounted) return;
+    await ref
+        .read(settingsControllerProvider.notifier)
+        .setRefreshMinutes(picked.hour * 60 + picked.minute);
+  }
+
+  String _formatRefreshMinutes(int minutes) {
+    final h = (minutes ~/ 60).toString().padLeft(2, '0');
+    final m = (minutes % 60).toString().padLeft(2, '0');
+    return '$h:$m';
+  }
+
   Future<void> _showVendorGuide() async {
     await showDialog<void>(
       context: context,
@@ -305,6 +323,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage>
             margin: EdgeInsets.zero,
             child: Column(
               children: <Widget>[
+                ListTile(
+                  key: const Key('refresh_time_tile'),
+                  leading: const Icon(Icons.schedule_outlined),
+                  title: const Text('刷新时间'),
+                  subtitle: const Text('每天到点更新首页完成状态'),
+                  trailing: Text(
+                    _formatRefreshMinutes(settings.refreshMinutes),
+                  ),
+                  onTap: () => unawaited(_pickRefreshTime()),
+                ),
+                const Divider(height: 1),
                 SwitchListTile(
                   key: const Key('sound_switch'),
                   secondary: const Icon(Icons.volume_up_outlined),

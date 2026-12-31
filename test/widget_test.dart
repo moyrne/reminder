@@ -235,6 +235,21 @@ void main() {
         )
         .first;
     await tester.scrollUntilVisible(
+      find.byKey(const Key('refresh_time_tile')),
+      200,
+      scrollable: settingsList,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('04:00'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('refresh_time_tile')));
+    await tester.pumpAndSettle();
+    final dialogContext = tester.element(find.byType(TimePickerDialog));
+    Navigator.of(dialogContext).pop(const TimeOfDay(hour: 5, minute: 30));
+    await tester.pumpAndSettle();
+    expect(prefs.getInt('settings_refresh_minutes'), 5 * 60 + 30);
+    expect(find.text('05:30'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
       find.byKey(const Key('sound_switch')),
       200,
       scrollable: settingsList,

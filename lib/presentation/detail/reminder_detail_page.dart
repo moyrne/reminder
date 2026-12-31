@@ -141,22 +141,6 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
         '${weekdayFullName(z.weekday)} ${twoDigits(z.hour)}:${twoDigits(z.minute)}';
   }
 
-  static String _formatRecordTime(DateTime utc, tz.Location location) {
-    final z = tz.TZDateTime.from(utc.toUtc(), location);
-    return '${twoDigits(z.hour)}:${twoDigits(z.minute)}';
-  }
-
-  static String _cycleStatusLabel(CycleState cycle, tz.Location location) {
-    final time = formatCycleTime(cycle.scheduledUtc, location);
-    return switch (cycle.status) {
-      CycleStatus.firedUnconfirmed => '已提醒待确认（$time）',
-      CycleStatus.upcoming => '未开始（$time）',
-      CycleStatus.skippedUpcoming => '已跳过本次通知（原定 $time）',
-      CycleStatus.completed => '已完成（$time）',
-      CycleStatus.disabled => '已停用',
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final location = ref.watch(locationProvider);
@@ -228,6 +212,7 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
                 DateTime.now().toUtc(),
                 location,
                 completedDates,
+                refreshMinutes: settings.refreshMinutes,
               );
               return _buildFixedBottomBar(reminder, cycle);
             },
@@ -278,18 +263,8 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
                 nowUtc,
                 location,
                 completedDates,
+                refreshMinutes: settings.refreshMinutes,
               );
-              final cycleRecords = cycle.instanceDateKey == null
-                  ? const <CompletionRecord>[]
-                  : records
-                        .where((c) => c.localDate == cycle.instanceDateKey)
-                        .toList(growable: false);
-              final completedAtText = cycle.isChecked && cycleRecords.isNotEmpty
-                  ? _formatRecordTime(
-                      cycleRecords.first.completedAtUtc,
-                      location,
-                    )
-                  : '';
 
               final previewPlan = computeSchedulePlan(
                 reminder,
@@ -334,10 +309,16 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
                                 key: const Key('detail_completion_chip'),
                                 label: Text(
                                   cycle.isChecked
-                                      ? '本次已完成 $completedAtText'
-                                      : '本次未完成',
+                                      ? '已完成'
+                                      : cycle.status ==
+                                            CycleStatus.firedUnconfirmed
+                                      ? '已提醒'
+                                      : '未完成',
                                 ),
-                                backgroundColor: cycle.isChecked
+                                backgroundColor:
+                                    cycle.isChecked ||
+                                        cycle.status ==
+                                            CycleStatus.firedUnconfirmed
                                     ? scheme.primaryContainer
                                     : scheme.surfaceContainerHighest,
                                 visualDensity: VisualDensity.compact,
@@ -392,10 +373,6 @@ class _ReminderDetailPageState extends ConsumerState<ReminderDetailPage> {
                                 : (cycle.status == CycleStatus.disabled
                                       ? '已停用（开启后按规则计算）'
                                       : '暂无下一次通知'),
-                          ),
-                          _InfoRow(
-                            label: '本次状态',
-                            value: _cycleStatusLabel(cycle, location),
                           ),
                           _InfoRow(
                             label: reminder.rule.type.name == 'once'

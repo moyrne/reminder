@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reminder/app.dart';
 import 'package:reminder/application/providers.dart';
+import 'package:reminder/data/completion_repository.dart';
 import 'package:reminder/data/database.dart';
 import 'package:reminder/data/reminder_repository.dart';
+import 'package:reminder/domain/completion_record.dart';
 import 'package:reminder/domain/recurrence_calculator.dart';
 import 'package:reminder/domain/recurrence_rule.dart';
 import 'package:reminder/domain/reminder.dart';
@@ -37,7 +39,7 @@ void main() {
       Reminder(
         title: '每天拉伸',
         note: '拉伸十分钟',
-        startLocal: asWallDate(DateTime.now().add(const Duration(hours: 3))),
+        startLocal: asWallDate(now.add(const Duration(hours: 3))),
         rule: RecurrenceRule.daily(),
         enabled: true,
         nextTriggerUtc: now.add(const Duration(hours: 3)),
@@ -75,12 +77,20 @@ void main() {
 
     expect(find.byKey(Key('complete_$reminderId')), findsOneWidget);
     expect(find.text('本次已完成 0 项'), findsOneWidget);
+    final titleColorBefore = tester
+        .widget<Text>(find.text('每天拉伸'))
+        .style
+        ?.color;
 
     await tester.tap(find.byKey(Key('complete_$reminderId')));
     await tester.pumpAndSettle();
 
     expect(find.text('本次已完成 1 项'), findsOneWidget);
-    expect(find.text('已跳过本次通知'), findsOneWidget);
+    expect(find.text('已跳过本次通知'), findsNothing);
+    expect(find.text('已完成'), findsNothing);
+    final titleColorAfter = tester.widget<Text>(find.text('每天拉伸')).style?.color;
+    expect(titleColorAfter, isNotNull);
+    expect(titleColorAfter, isNot(titleColorBefore));
 
     // 首页点击条目进入详情页而不是编辑页。
     await tester.tap(find.text('每天拉伸'));
@@ -90,6 +100,15 @@ void main() {
     expect(find.text('拉伸十分钟'), findsOneWidget);
 
     expect(find.text('取消完成'), findsOneWidget);
+    expect(find.byKey(const Key('detail_completion_chip')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('detail_completion_chip')),
+        matching: find.text('已完成'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('本次状态'), findsNothing);
 
     expect(
       find.descendant(
@@ -105,6 +124,13 @@ void main() {
     // 详情页取消完成再勾选完成，状态实时更新。
     await tapDetailKey(tester, const Key('detail_complete_button'));
     expect(find.text('完成'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('detail_completion_chip')),
+        matching: find.text('未完成'),
+      ),
+      findsOneWidget,
+    );
 
     await tapDetailKey(tester, const Key('detail_complete_button'));
     expect(find.text('取消完成'), findsOneWidget);
@@ -277,6 +303,107 @@ void main() {
     await tester.tap(find.byKey(const Key('open_autostart_button')));
     await tester.pumpAndSettle();
     expect(find.textContaining('已尝试打开自启动管理页'), findsOneWidget);
+
+    await cleanUp(tester);
+  });
+
+  testWidgets('首页与详情页不单设完成状态标签，勾选以勾选框和置灰标题表达', (tester) async {
+    final nowUtc = DateTime.now().toUtc();
+    final nowWall = asWallDate(nowUtc);
+    var startWall = wallDateTime(nowWall.year, nowWall.month, nowWall.day, 4);
+    if (nowWall.isBefore(startWall)) {
+      final prev = DateTime.utc(nowWall.year, nowWall.month, nowWall.day - 1);
+      startWall = wallDateTime(prev.year, prev.month, prev.day, 4);
+    }
+    final repo = ReminderRepository(db);
+    final id = await repo.insert(
+      Reminder(
+        title: '晨间牛奶',
+        startLocal: startWall,
+        rule: RecurrenceRule.daily(),
+        enabled: true,
+        nextTriggerUtc: startWall.add(const Duration(days: 1)),
+        createdAt: nowUtc,
+        updatedAt: nowUtc,
+      ),
+    );
+    final saved = (await repo.getById(id))!;
+    await CompletionRepository(db).markCompleted(
+      reminder: saved,
+      localDate: formatLocalDateKey(startWall),
+      completedAtUtc: nowUtc,
+    );
+
+    await pumpApp(tester);
+    expect(find.text('已完成'), findsNothing);
+    expect(find.text('未完成'), findsNothing);
+    expect(find.textContaining('已跳过'), findsNothing);
+    expect(find.textContaining('待确认'), findsNothing);
+    expect(tester.widget<Text>(find.text('晨间牛奶')).style?.color, isNotNull);
+    expect(tester.widget<Text>(find.text('每天拉伸')).style?.color, isNull);
+
+    await tester.tap(find.text('晨间牛奶'));
+    await tester.pumpAndSettle();
+    expect(find.text('取消完成'), findsOneWidget);
+    expect(find.byKey(const Key('detail_completion_chip')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('detail_completion_chip')),
+        matching: find.text('已完成'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('本次状态'), findsNothing);
+
+    await cleanUp(tester);
+  });
+
+  testWidgets('首页仅对已提醒未确认项显示已提醒标记，未开始与已勾项不显示', (tester) async {
+    final nowUtc = DateTime.now().toUtc();
+    final nowWall = asWallDate(nowUtc);
+    var firedStart = wallDateTime(nowWall.year, nowWall.month, nowWall.day, 4);
+    if (nowWall.isBefore(firedStart)) {
+      final prev = DateTime.utc(nowWall.year, nowWall.month, nowWall.day - 1);
+      firedStart = wallDateTime(prev.year, prev.month, prev.day, 4);
+    }
+    final firedId = await ReminderRepository(db).insert(
+      Reminder(
+        title: '响过还没勾',
+        startLocal: firedStart,
+        rule: RecurrenceRule.daily(),
+        enabled: true,
+        nextTriggerUtc: firedStart.add(const Duration(days: 1)),
+        createdAt: nowUtc,
+        updatedAt: nowUtc,
+      ),
+    );
+
+    await pumpApp(tester);
+    expect(find.text('已提醒'), findsOneWidget);
+    expect(find.text('已完成'), findsNothing);
+    expect(find.text('未完成'), findsNothing);
+    final badge = find.byKey(Key('reminded_badge_$firedId'));
+    expect(badge, findsOneWidget);
+    final badgeRect = tester.getRect(badge);
+    final titleRect = tester.getRect(find.text('响过还没勾'));
+    // 骑在卡片顶框线上：位于标题上方但贴近标题（约一个胶囊高度内），且靠左。
+    expect(badgeRect.center.dy, lessThan(titleRect.top));
+    expect(badgeRect.center.dy, greaterThan(titleRect.top - 30));
+    expect(badgeRect.left, lessThan(titleRect.left));
+
+    // 从首页进入详情页：已提醒未勾项的详情页状态 Chip 显示「已提醒」。
+    await tester.tap(find.text('响过还没勾'));
+    await tester.pumpAndSettle();
+    expect(find.text('完成'), findsOneWidget);
+    expect(find.text('取消完成'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('detail_completion_chip')),
+        matching: find.text('已提醒'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('本次状态'), findsNothing);
 
     await cleanUp(tester);
   });

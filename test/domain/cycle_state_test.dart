@@ -104,24 +104,25 @@ void main() {
   });
 
   group('computeCycleState', () {
-    test('未开始实例提前勾选后保持已跳过状态直到窗口中点再切换到下一实例', () {
+    test('未开始实例提前勾选后保持已跳过状态直到默认刷新时刻 04:00 再切换', () {
       final r = reminderAt(
-        DateTime.utc(2026, 12, 29, 10),
+        DateTime.utc(2026, 12, 28, 10),
         RecurrenceRule.daily(),
         nextTriggerUtc: DateTime.utc(2026, 12, 29, 10),
       );
       final initial = computeCycleState(
         r,
-        DateTime.utc(2026, 12, 29, 1),
+        DateTime.utc(2026, 12, 29, 6),
         location,
         const {},
       );
       expect(initial.status, CycleStatus.upcoming);
       expect(initial.isChecked, isFalse);
+      expect(initial.scheduledUtc, DateTime.utc(2026, 12, 29, 10));
 
       final afterCheck = computeCycleState(
         r.copyWith(nextTriggerUtc: DateTime.utc(2026, 12, 30, 10)),
-        DateTime.utc(2026, 12, 29, 1),
+        DateTime.utc(2026, 12, 29, 6),
         location,
         {'2026-12-29'},
       );
@@ -140,19 +141,28 @@ void main() {
       expect(afterTimePassed.isChecked, isTrue);
       expect(afterTimePassed.scheduledUtc, DateTime.utc(2026, 12, 29, 10));
 
-      // 相邻网格点 10:00 与次日 10:00 的中点是 22:00，到达后才推进窗口。
-      final afterWindowBoundary = computeCycleState(
+      // 刷新前一分钟（次日 03:59）仍停留在当天 10:00 实例，到 04:00 才推进。
+      final beforeRefresh = computeCycleState(
         r.copyWith(nextTriggerUtc: DateTime.utc(2026, 12, 30, 10)),
-        DateTime.utc(2026, 12, 29, 22),
+        DateTime.utc(2026, 12, 30, 3, 59),
         location,
         {'2026-12-29'},
       );
-      expect(afterWindowBoundary.status, CycleStatus.upcoming);
-      expect(afterWindowBoundary.isChecked, isFalse);
-      expect(afterWindowBoundary.scheduledUtc, DateTime.utc(2026, 12, 30, 10));
+      expect(beforeRefresh.status, CycleStatus.completed);
+      expect(beforeRefresh.scheduledUtc, DateTime.utc(2026, 12, 29, 10));
+
+      final atRefresh = computeCycleState(
+        r.copyWith(nextTriggerUtc: DateTime.utc(2026, 12, 30, 10)),
+        DateTime.utc(2026, 12, 30, 4),
+        location,
+        {'2026-12-29'},
+      );
+      expect(atRefresh.status, CycleStatus.upcoming);
+      expect(atRefresh.isChecked, isFalse);
+      expect(atRefresh.scheduledUtc, DateTime.utc(2026, 12, 30, 10));
     });
 
-    test('跨零点确认后保持当前实例与已完成勾选，过窗口中点再推进，未确认也自动翻篇', () {
+    test('跨零点确认后保持当前实例与已完成勾选，过 04:00 再推进，未确认也自动翻篇', () {
       final r = reminderAt(
         DateTime.utc(2026, 12, 28, 23),
         RecurrenceRule.daily(),
@@ -177,16 +187,99 @@ void main() {
       expect(confirmed.isChecked, isTrue);
       expect(confirmed.scheduledUtc, unconfirmed.scheduledUtc);
 
-      // 窗口中点（次日 11:00）之后推进到下一实例；旧实例未确认也自动翻篇。
+      final stillBeforeRefresh = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 30, 3, 59),
+        location,
+        {'2026-12-29'},
+      );
+      expect(stillBeforeRefresh.instanceDateKey, '2026-12-29');
+      expect(stillBeforeRefresh.isChecked, isTrue);
+
       final nextCycleStarted = computeCycleState(
         r,
-        DateTime.utc(2026, 12, 30, 12),
+        DateTime.utc(2026, 12, 30, 4),
         location,
         const {},
       );
       expect(nextCycleStarted.status, CycleStatus.upcoming);
       expect(nextCycleStarted.instanceDateKey, '2026-12-30');
       expect(nextCycleStarted.isChecked, isFalse);
+    });
+
+    test('上午 09:40 已完成实例在晚间 22:09 不提前翻篇，并支持自定义刷新时刻', () {
+      final r = reminderAt(
+        DateTime.utc(2026, 12, 29, 9, 40),
+        RecurrenceRule.daily(),
+      );
+      final evening = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 30, 22, 9),
+        location,
+        {'2026-12-30'},
+      );
+      expect(evening.instanceDateKey, '2026-12-30');
+      expect(evening.status, CycleStatus.completed);
+      expect(evening.isChecked, isTrue);
+
+      final midnightBefore = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 30, 23, 59),
+        location,
+        {'2026-12-30'},
+        refreshMinutes: 0,
+      );
+      expect(midnightBefore.instanceDateKey, '2026-12-30');
+      final midnightAt = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 31, 0),
+        location,
+        {'2026-12-30'},
+        refreshMinutes: 0,
+      );
+      expect(midnightAt.instanceDateKey, '2026-12-31');
+      expect(midnightAt.isChecked, isFalse);
+
+      final customBefore = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 31, 5, 59),
+        location,
+        {'2026-12-30'},
+        refreshMinutes: 6 * 60,
+      );
+      expect(customBefore.instanceDateKey, '2026-12-30');
+      final customAt = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 31, 6),
+        location,
+        {'2026-12-30'},
+        refreshMinutes: 6 * 60,
+      );
+      expect(customAt.instanceDateKey, '2026-12-31');
+    });
+
+    test('早于刷新时刻的提醒（02:00 配 04:00 刷新）触发后保留到刷新时刻', () {
+      final r = reminderAt(
+        DateTime.utc(2026, 12, 28, 2),
+        RecurrenceRule.daily(),
+      );
+      final afterFire = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 30, 3),
+        location,
+        {'2026-12-30'},
+      );
+      expect(afterFire.instanceDateKey, '2026-12-30');
+      expect(afterFire.status, CycleStatus.completed);
+
+      final atRefresh = computeCycleState(
+        r,
+        DateTime.utc(2026, 12, 30, 4),
+        location,
+        {'2026-12-30'},
+      );
+      expect(atRefresh.instanceDateKey, '2026-12-31');
+      expect(atRefresh.status, CycleStatus.upcoming);
     });
   });
 

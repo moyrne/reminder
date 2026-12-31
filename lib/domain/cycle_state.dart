@@ -12,7 +12,7 @@ enum CycleStatus {
   /// 当前实例尚未触发且未勾选（未开始）。
   upcoming,
 
-  /// 未开始的未来实例被提前勾选跳过了本次通知，保持到原定触发时刻。
+  /// 未开始的未来实例被提前勾选跳过了本次通知，保持到下一个刷新时刻。
   skippedUpcoming,
 
   /// 当前实例已完成确认。
@@ -54,13 +54,19 @@ class CycleItem {
 
 const RecurrenceCalculator _calculator = RecurrenceCalculator();
 
-/// 按固定周期网格与相邻触发点中点划分当前周期窗口；窗口只取决于时间，勾选不改变当前实例身份。
+/// 全局默认每日刷新时刻（分钟数，04:00）。
+const int kDefaultRefreshMinutes = 4 * 60;
+
+/// 按每天固定的本地刷新时刻划分当前周期窗口；窗口只取决于时间与刷新设置，勾选不改变当前实例身份。
+/// 当前实例取当前刷新窗口起点（最近一个已到达的刷新时刻）之后含起点的第一个网格触发点，
+/// 到下一个刷新时刻才翻篇；若窗口起点后已无网格触发点，则回退到最近一个已过去的触发点。
 CycleState computeCycleState(
   Reminder reminder,
   DateTime nowUtc,
   tz.Location location,
-  Set<String> completedDates,
-) {
+  Set<String> completedDates, {
+  int refreshMinutes = kDefaultRefreshMinutes,
+}) {
   final nowInstant = nowUtc.toUtc();
   final nowInLoc = tz.TZDateTime.from(nowInstant, location);
   final nowWall = wallDateTime(
@@ -76,30 +82,43 @@ CycleState computeCycleState(
     return formatLocalDateKey(DateTime.utc(z.year, z.month, z.day));
   }
 
-  final lastStartedLocal = _calculator.previousLocalAtOrBefore(
-    reminder,
-    nowWall,
-  );
-  final nextGridLocal = _calculator.nextLocalAfter(reminder, nowWall);
-
   DateTime? scheduledWall;
-  if (lastStartedLocal == null) {
-    scheduledWall = nextGridLocal;
-  } else if (nextGridLocal != null) {
-    final lastMs = toZonedTime(
-      lastStartedLocal,
-      location,
-    ).toUtc().millisecondsSinceEpoch;
-    final nextMs = toZonedTime(
-      nextGridLocal,
-      location,
-    ).toUtc().millisecondsSinceEpoch;
-    final midMs = (lastMs + nextMs) ~/ 2;
-    scheduledWall = nowInstant.millisecondsSinceEpoch >= midMs
-        ? nextGridLocal
-        : lastStartedLocal;
+  final normalizedRefresh = refreshMinutes < 0
+      ? 0
+      : (refreshMinutes >= 24 * 60 ? 24 * 60 - 1 : refreshMinutes);
+  final refreshHour = normalizedRefresh ~/ 60;
+  final refreshMinute = normalizedRefresh % 60;
+  DateTime windowStartWall = wallDateTime(
+    nowInLoc.year,
+    nowInLoc.month,
+    nowInLoc.day,
+    refreshHour,
+    refreshMinute,
+  );
+  final windowStartUtc = toZonedTime(windowStartWall, location).toUtc();
+  if (nowInstant.isBefore(windowStartUtc)) {
+    final prevDay = DateTime.utc(
+      nowInLoc.year,
+      nowInLoc.month,
+      nowInLoc.day - 1,
+    );
+    windowStartWall = wallDateTime(
+      prevDay.year,
+      prevDay.month,
+      prevDay.day,
+      refreshHour,
+      refreshMinute,
+    );
+  }
+
+  final nextAfterRefresh = _calculator.nextLocalAfter(
+    reminder,
+    windowStartWall.subtract(const Duration(minutes: 1)),
+  );
+  if (nextAfterRefresh != null) {
+    scheduledWall = nextAfterRefresh;
   } else {
-    scheduledWall = lastStartedLocal;
+    scheduledWall = _calculator.previousLocalAtOrBefore(reminder, nowWall);
   }
 
   if (scheduledWall == null) {
@@ -136,6 +155,7 @@ List<CycleItem> sortCycleItems(
   Map<int, Set<String>> completedDatesByReminder, {
   required DateTime nowUtc,
   required tz.Location location,
+  int refreshMinutes = kDefaultRefreshMinutes,
 }) {
   final items = <CycleItem>[
     for (final reminder in reminders)
@@ -146,6 +166,7 @@ List<CycleItem> sortCycleItems(
           nowUtc,
           location,
           completedDatesByReminder[reminder.id] ?? const <String>{},
+          refreshMinutes: refreshMinutes,
         ),
       ),
   ]..sort(_compareCycleItems);
